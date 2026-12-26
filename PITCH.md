@@ -73,7 +73,7 @@ The Biscuit half stands on two other libraries: [cl-datalog](https://github.com/
 
 ## What it needs from the two libraries
 
-Added at the approval on 2026-12-26. The pitch first proposed a hand-written codec for Biscuit's messages and a Datalog engine built only for Biscuit. The maintainer asked for full Datalog and Protocol Buffers libraries instead, so that both are useful beyond tokens. The lists below are what Biscuit asks of them, read from its specification and `schema.proto` (commit b0f8521). They are requirements to settle in those libraries' own plans, not a design for them.
+Added at the approval on 2026-12-26. The pitch first proposed a hand-written codec for Biscuit's messages and a Datalog engine built only for Biscuit. At the approval, the maintainer judged that full Datalog and Protocol Buffers libraries are needed instead. Biscuit alone uses only part of each, but full ones are useful beyond tokens. The lists below are what Biscuit asks of them, read from its specification and `schema.proto` (commit b0f8521). They are requirements to settle in those libraries' own plans, not a design for them.
 
 ### From cl-datalog
 
