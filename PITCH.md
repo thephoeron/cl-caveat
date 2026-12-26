@@ -103,7 +103,7 @@ What stays here: block ids and what `authority`, `previous` and a public key mea
 
 ### What this means for the order of work
 
-Macaroons use only Ironclad and the encodings, so they come first and wait for nothing. Biscuit's wire format and signatures wait for the Protocol Buffers library, and the authorizer waits for cl-datalog as well. When this was approved, on the morning of 2026-12-26, neither existed as code. By 15:35 UTC the same day, cl-datalog 1.0.0 was merged, tagged and released, and protocol-beta 0.1.0 was written, on its pull request 2, and not yet merged. The gain is two libraries with uses of their own. The cost is that the first Biscuit token waits for both.
+Macaroons use only Ironclad and three small encoding libraries, so they come first and wait for nothing. Biscuit's wire format and signatures wait for the Protocol Buffers library, and the authorizer waits for cl-datalog as well. When this was approved, on the morning of 2026-12-26, neither existed as code. By 15:35 UTC the same day, cl-datalog 1.0.0 was merged, tagged and released, and protocol-beta 0.1.0 was written, on its pull request 2, and not yet merged. The gain is two libraries with uses of their own. The cost is that the first Biscuit token waits for both.
 
 ## Who benefits
 
@@ -114,18 +114,18 @@ Macaroons use only Ironclad and the encodings, so they come first and wait for n
 
 ## Portability approach
 
-- Pure Common Lisp: cl-datalog and the Protocol Buffers library for the Biscuit half only; Ironclad for HMAC-SHA256, Ed25519, ECDSA, XSalsa20, Poly1305 and the operating system's random source; cl-ppcre for Biscuit's regex operation. UTF-8, base64 and JSON are small encoders of the library's own, if the maintainer agrees (D5 in the build plan). The pitch first named babel for UTF-8 and cl-base64 or Ironclad for base64, but babel gives wrong octets on ABCL above U+FFFF, cl-base64 refuses unpadded text, and Ironclad has no base64.
+- Pure Common Lisp: cl-datalog and the Protocol Buffers library for the Biscuit half only; Ironclad for HMAC-SHA256, Ed25519, ECDSA, XSalsa20, Poly1305 and the operating system's random source; cl-ppcre for Biscuit's regex operation. babel for UTF-8, cl-base64 for base64 and shasht for macaroons' JSON form. The library has no encoders of its own, by the maintainer's decision (D5 in the build plan). babel gives wrong octets on ABCL above U+FFFF and cl-base64 refuses unpadded text, so the calls to both have checks around them, and such characters stay unsupported as strings on ABCL. Ironclad, which the pitch first offered as a choice for base64, has none.
 - Keys, ephemeral key pairs and nonces come from the operating system's random source through Ironclad's `:os` PRNG. CL-ISAAC was considered, since it is Colin's own library, but token keys need operating-system entropy, so it isn't used for them.
 - **Feasibility, checked in this run (SBCL 2.6.11, Ironclad v0.61):**
   - Macaroons: a throwaway script reproduced the signature of the example macaroon that the pymacaroons README uses (from memory: secret "this is our super secret key; only we should know it", identifier "we used our secret key"), `e3d9e029…0552f`, and after the caveat "account = 3735928559", `1efe4763…82128`. Both match the values recalled from that README, which confirms the key derivation and the caveat chaining described above.
   - Biscuit: a 40-line protobuf reader decoded sample `test001_basic.bc` from the specification repository and verified both block signatures against the samples' root public key with Ironclad's Ed25519. In doing so the run found that the specification's text for signature payload v0 lists the parts as data, next key, algorithm, while the sealing section and the sample token use data, algorithm, next key; only the second order verifies. The library follows the tokens and the reference implementation, and the discrepancy could be reported upstream.
   - Ironclad v0.61 also generates secp256r1 and secp384r1 key pairs, and lists XSalsa20 and Poly1305.
 - Integer arithmetic is done in Lisp integers and checked against signed 64-bit bounds, so overflow is an error on every implementation, as Biscuit requires, rather than depending on fixnum size.
-- Tests on cl-falsify. CI on the seven Lisps of Colin's standard matrix (SBCL, CCL, ECL, ABCL, Clasp, CLISP, CMUCL), SBCL required. CLISP can't load Ironclad unless CLISP was built with threads, so it is likely to be left out (D7 in the build plan). The Biscuit half runs only where both libraries under it run.
+- Tests on cl-falsify. CI on the seven Lisps of Colin's standard matrix (SBCL, CCL, ECL, ABCL, Clasp, CLISP, CMUCL), SBCL required. CLISP is left out, because it can't load Ironclad unless it was built with threads (D7 in the build plan). The Biscuit half runs only where both libraries under it run.
 
 ## Assumptions (please correct any)
 
-- Both formats belong in one repository, as two systems (settled on 2026-12-26, question 2). Macaroons alone are small; Biscuit is most of the job.
+- Both formats belong in one repository, each with a system and a package of its own that the main one reexports (settled on 2026-12-26, question 2). Macaroons alone are small; Biscuit is most of the job.
 - A pure CL implementation over Ironclad, not a binding to biscuit-rust or libmacaroons through CFFI.
 - Passing the Biscuit specification's 41 published samples, and the test vectors of libmacaroons and pymacaroons, is the right definition of correct. (For macaroons, libmacaroons' own test files turned out to cover only exact first-party caveats, so the build plan adds go-macaroon's and libsodium's vectors.) For Biscuit's first release that means 27 of the 41: samples 001 to 023, 025, 027, 028 and 039. The other 14 need third-party blocks, ECDSA or Datalog v3.3, which come in the release after it.
 - An s-expression syntax for Datalog is welcome as the primary way to write policies in Lisp, with the text syntax for exchange.
@@ -136,10 +136,10 @@ The implementation plan is in [BUILD-PLAN.md](BUILD-PLAN.md), as milestones, the
 
 ## Questions for you
 
-The approval on 2026-12-26 settled the third, and the maintainer settled the second later that day. The name stays CL-CAVEAT, since the repository now has it and no clash was found. The build plan lists the decisions that are open now.
+The approval on 2026-12-26 settled the third, and the maintainer settled the second later that day. The name stays CL-CAVEAT, since the repository now has it and no clash was found. The build plan records the decisions made since.
 
 1. (D1 in the build plan) **Name:** CL-CAVEAT, or something else? The check at approval found no clash. (The Rust crates are "biscuit-auth" and "macaroon", Python's are "pymacaroons" and "biscuit-python".)
-2. (D2 in the build plan) **One library or two** (settled: one repository with two ASDF systems, and macaroons released first)**:** both formats in one system with a shared protocol, or a small cl-macaroons and a larger cl-biscuit, so a user of one doesn't load the other's Datalog engine? The two libraries underneath make this matter more: with one system, a program that only reads macaroons would load a Datalog engine and a Protocol Buffers library it never uses. A middle way is one repository with two ASDF systems.
+2. (D2 in the build plan) **One library or two** (settled: one repository, a system and a package for each format, a main `cl-caveat` that loads and reexports both, and macaroons released first)**:** both formats in one system with a shared protocol, or a small cl-macaroons and a larger cl-biscuit, so a user of one doesn't load the other's Datalog engine? The two libraries underneath make this matter more: with one system, a program that only reads macaroons would load a Datalog engine and a Protocol Buffers library it never uses. A middle way is one repository with two ASDF systems.
 3. **Datalog** (settled): cl-datalog grows into a full library that this one uses, and a full Protocol Buffers library does the same for the wire format. The pitch had proposed an engine and a codec built only for Biscuit. (The survey found one other Datalog in CL, inconvergent/cl-grph, a graph query compiler that doesn't fit Biscuit's dialect.)
 
 ## Alternatives considered

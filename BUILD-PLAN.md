@@ -55,12 +55,12 @@ Each of these was checked at the source or by running code on 2026-12-26.
   built without threads, as Ubuntu's is. See D7.
 - **Ironclad has no base64.** The pitch offered it as a choice for the text
   forms.
-- **babel and cl-base64 don't do what macaroons need.** On ABCL, whose
+- **babel and cl-base64 aren't enough as they come.** On ABCL, whose
   characters stop at 16 bits, babel turned U+1F600 into one wrong character,
-  and encoded its surrogate pair as six octets that aren't UTF-8. A caveat
-  with such a character would then get a signature no other library agrees
-  with. cl-base64 refuses text without padding, which is how libmacaroons
-  writes it, and pads the URL alphabet with full stops. See D5.
+  and encoded its surrogate pair as six octets that aren't UTF-8. cl-base64
+  refuses text without padding, which is how libmacaroons writes it, and pads
+  the URL alphabet with full stops. Both are used, with the checks around them
+  that "Encodings" lists.
 - **libmacaroons is the reference for the formats, not for the verifier.** Its
   verifier follows every matching discharge, even one already in use, to a
   depth equal to their number. By reading it, not by a test, the work can grow
@@ -75,12 +75,15 @@ Each of these was checked at the source or by running code on 2026-12-26.
 
 | Premise | Whose | State |
 |---|---|---|
-| Macaroons can be released first, with nothing waiting for Biscuit | Colin | Verified: the trial described below minted, wrote, read and verified macaroons with Ironclad alone |
-| Two systems in one repository keep Datalog and Protocol Buffers away from macaroon users | Colin | Verified by running it on cl-datalog, which is built that way: ASDF loaded the main system with the second system's dependency missing |
+| Macaroons can be released first, with nothing waiting for Biscuit | Colin | Verified: the trial described below minted, wrote, read and verified macaroons, and its only library was Ironclad |
+| Two systems in one repository keep Datalog and Protocol Buffers away from macaroon users | Colin | Verified for a program that loads `cl-caveat/macaroons`, by running cl-datalog, which is built the same way: ASDF loaded one system with the other's dependency missing. Not so for one that loads `cl-caveat`, from 0.2.0 on (D4) |
+| Each half can have its own package, with both reexported by the main one | Colin | Verified on SBCL, ECL, ABCL and CLISP with small stand-in packages. Two different symbols with one name signal an error when the main package is defined |
+| Existing libraries can do the UTF-8, base64 and JSON work | Colin | Verified on SBCL, ECL and CLISP, with a few checks around the calls. On ABCL one gap stays, under "Encodings" |
 | Biscuit needs full Datalog and Protocol Buffers libraries under it | Colin | Partly: Biscuit uses only part of each, as the pitch says, and both are built in full for other uses too. Macaroons need neither |
 | Ironclad provides HMAC-SHA256, XSalsa20, Poly1305, a constant-time comparison and the operating system's random source | the pitch | Verified by running 0.61 (Quicklisp, 2026-11-29) on SBCL 2.6.11, ECL 21.2.1 and ABCL 1.9.0. Read, not run, for Windows and LispWorks |
 | Ironclad loads on the seven CI Lisps | the pitch | Disputed: not on CLISP. Verified on SBCL, ECL and ABCL. For CCL, Ironclad's own CI has a job. Unverified on Clasp and CMUCL |
 | Ironclad loads on LispWorks 8.1 | this plan | Unverified. Its README lists LispWorks 5.0 and 5.1 |
+| babel, cl-base64 and shasht load on LispWorks 8.1, CCL, Clasp and CMUCL | this plan | Unverified here. shasht's own CI covers CCL and Clasp, but neither LispWorks nor CMUCL |
 | The key derivation, caveat chain, secretbox and discharge binding are as the pitch says | the pitch | Verified against the published signatures below |
 | libmacaroons writes v2 JSON with the number 2 as its version, and its document says a string | the pitch | Verified by reading both. Go's library writes no version at all, so the reader takes a number, a string or nothing |
 | The published vectors may be kept in an MIT repository | this plan | Verified: BSD 3-clause (libmacaroons, go-macaroon), MIT (pymacaroons) and ISC (libsodium), each kept with its notice |
@@ -91,55 +94,87 @@ pymacaroons' signatures with third-party caveats, a bound discharge, nested
 and circular discharges, and libsodium's secretbox. On SBCL it also gave
 go-macaroon's v2 token octet for octet. It passed on CLISP too, once an empty
 stand-in replaced bordeaux-threads, so that dependency is the only obstacle
-there. It wrote JSON but didn't read it, and had no limits and no character
-outside ASCII, so those parts of the plan are untried.
+there. It had no limits, and it used encoders of its own, which the library
+won't have. The libraries that replace them were tested separately (see
+"Encodings"), and haven't yet been run on whole macaroons.
 
 ## Decisions
 
 Settled by Colin on 2026-12-26:
 
-- **D2:** one repository with two systems.
+- **D2:** one repository, with a system for each format.
 - **D3:** macaroons are released first, as 0.1.0.
+- **D4, systems and packages.** The first proposal, macaroons in the main
+  system with Biscuit beside it, was turned down as lopsided. Macaroons and
+  Biscuit each get a system and a package of their own, `cl-caveat/macaroons`
+  and `cl-caveat/biscuit`, and `cl-caveat` loads and reexports both. See
+  "Systems and packages".
+- **D5, encoders.** The proposal to write small UTF-8, base64 and JSON
+  encoders here was turned down. The library uses existing ones: babel,
+  cl-base64 and shasht. See "Encodings".
+- **D6, the shared generic functions now.** M1 defines `attenuate`, `verify`,
+  `token-restrictions`, `token-octets` and `token-string` as generic
+  functions, and Biscuit adds methods to them later. The risk is that Biscuit
+  shows an argument to be wrong. Any such change comes to Colin first.
+- **D7, CLISP** is left out of this repository's CI, and the README says why.
 
 **D1, the name,** stays CL-CAVEAT. The repository and its approval already
 use it, and no clash has turned up, so it isn't asked again.
 
-Open, and Colin's to make before M1:
+Not decided: whether to offer Ironclad a change that makes its thread
+dependency optional, which would let CLISP load it. That is a public post, so
+it waits for Colin's yes. Nothing in this plan depends on it.
 
-- **D4, what the two systems are.** *Pick: `cl-caveat` holds macaroons and
-  the shared interface, and `cl-caveat/biscuit` adds Biscuit.* Loading
-  `cl-caveat` then gives something useful from the first release, and never
-  brings in more dependencies later. The cost is that a Biscuit user also
-  loads the macaroon code, which needs nothing that Biscuit doesn't. The other
-  way is `cl-caveat/macaroon` beside `cl-caveat/biscuit`, with a bare
-  `cl-caveat` under both.
-- **D5, small encoders of our own.** *Pick: write the UTF-8, base64 and JSON
-  parts here, an estimated 300 lines, so that Ironclad is the only
-  dependency.* This goes against the usual rule of using an existing library.
-  The reasons are in "Dependencies": the libraries tried either give the wrong
-  octets, refuse valid tokens, or accept what should be refused. The UTF-8
-  code comes from protocol-beta, which already handles 16-bit characters. The
-  other way is babel, qbase64 and yason, with workarounds.
-- **D6, the shared generic functions now.** *Pick: M1 defines `attenuate`,
-  `verify`, `token-restrictions`, `token-octets` and `token-string` as generic
-  functions, and Biscuit adds methods to them later.* The first plan added
-  them after both formats. Adding them later would rename the macaroon
-  functions after their release. The risk is that Biscuit shows an argument to
-  be wrong. Any such change comes to Colin first.
-- **D7, CLISP.** *Pick: leave CLISP out of this repository's CI, say why in
-  the README, and offer Ironclad a change that makes its thread dependency
-  optional.* Leaving it out follows the rule for Colin's other libraries. The
-  offer upstream is a public post, so it waits for his yes. The other way,
-  cryptography of our own, is not worth its risk.
+## Systems and packages
+
+| System | Holds | Loads | From |
+|---|---|---|---|
+| `cl-caveat/core` | the shared generic functions, class, conditions and limits, and the calls to babel and cl-base64 | babel, cl-base64 | 0.1.0 |
+| `cl-caveat/macaroons` | macaroons | the core, four Ironclad subsystems, shasht | 0.1.0 |
+| `cl-caveat/biscuit` | Biscuit | the core, Ironclad's signature code, cl-datalog, protocol-beta, cl-ppcre | 0.2.0 |
+| `cl-caveat` | no code of its own; reexports the halves | every half released so far | 0.1.0 |
+
+Neither half loads the other. **Loading `cl-caveat` therefore starts to bring
+in cl-datalog and protocol-beta at 0.2.0.** A program that only wants
+macaroons loads `cl-caveat/macaroons`, and the README says so from the first
+release.
+
+| Package | Exports |
+|---|---|
+| `cl-caveat/generic-interface` | the shared generic functions, class and limits |
+| `cl-caveat/conditions` | the shared conditions |
+| `cl-caveat/internals` | what both halves use and users don't; never reexported |
+| `cl-caveat/macaroons` | the two shared packages again, and the macaroon symbols |
+| `cl-caveat/biscuit` | the two shared packages again, and the Biscuit symbols |
+| `cl-caveat` | everything `cl-caveat/macaroons` and `cl-caveat/biscuit` export |
+
+The names follow Colin's hyperlattices, whose top package also exports every
+public symbol of the others. There the list is written out twice. Here
+`uiop:define-package` with `:use-reexport` keeps it in one place, and UIOP
+comes with ASDF.
+
+- **A user needs one package,** whichever system they load, because each half
+  exports the shared symbols too. They are the same symbols everywhere, so
+  using both halves is no conflict.
+- **Name clashes.** The halves must not export different symbols with one
+  name. UIOP signals an error if they do, and a test checks it as well. The
+  names are chosen to stay apart: macaroons have a `verifier` and `caveat`
+  objects, Biscuit an `authorizer`, checks and policies. Limits differ
+  between the formats, so each half has its own subclass and constructor.
+  Biscuit's blocks are `biscuit-block`, since `block` belongs to Common Lisp.
+  Biscuit's other names are settled in M3 and M4 under the same rule.
 
 ## Dependencies
 
-Run time, for `cl-caveat`: Ironclad only, through four of its subsystems and
-their own dependencies, so that its public-key code and most of its ciphers
-aren't compiled.
+Run time, for `cl-caveat/macaroons`: Ironclad, through four of its subsystems
+so that its public-key code and most of its ciphers aren't compiled, and
+babel, cl-base64 and shasht.
 
 | Needed | From | Checked |
 |---|---|---|
+| UTF-8 | `babel` (MIT); its two dependencies come with Ironclad anyway | run |
+| Base64 | `cl-base64` (BSD-style), no dependencies | run |
+| JSON | `shasht` (MIT), with `closer-mop` and `trivial-do` (both MIT) | run |
 | HMAC-SHA256 | `ironclad/mac/hmac`, `ironclad/digest/sha256` | run |
 | XSalsa20 and Poly1305, for NaCl's secretbox | `ironclad/cipher/xsalsa20`, `ironclad/mac/poly1305` | run; Ironclad has no secretbox itself, so F1.4 builds it |
 | Random octets from the operating system | `ironclad/core`, `(make-prng :os)`: `/dev/urandom` on Unix, `RtlGenRandom` on Windows for LispWorks and CCL, `CryptGenRandom` for SBCL | run on Linux; read for Windows |
@@ -150,34 +185,72 @@ global-vars, trivial-features and trivial-garbage. On ECL it uses a C compiler
 to build, as ECL itself does. Its README says it shouldn't be considered safe
 against side channels, and this library's documentation will repeat that.
 
-Considered and not used:
-
-| Library | Licence | Why not |
-|---|---|---|
-| babel | MIT | wrong octets above U+FFFF on ABCL (run) |
-| cl-base64 | BSD-style | refuses unpadded text; pads URL text with full stops (run) |
-| qbase64 | BSD 3-clause | two more dependencies for 40 lines (its decoder wasn't run) |
-| st-json | BSD | keeps the first of two equal keys silently; 3,000 nested arrays exhaust CLISP's stack (run) |
-| com.inuoe.jzon, shasht | MIT | keep the last of two equal keys silently (run) |
-| jsown | MIT | returns both of two equal keys (run) |
-| yason | BSD | refuses equal keys, but wrong characters above U+FFFF on ABCL, like all the JSON libraries tried (run) |
-
 Of Colin's own libraries:
 
 - **cl-falsify** runs the tests.
 - **cl-isaac** isn't used for keys or nonces: they need the operating
   system's randomness.
 - **bit-smasher** converts hexadecimal, as Ironclad already does.
-- **protocol-beta** has the UTF-8 code this needs. It is copied, with its
-  notice, because depending on it would undo D2.
+- **protocol-beta** isn't loaded by the macaroon half. None of its code is
+  copied here.
+
+## Encodings
+
+The library has no UTF-8, base64 or JSON code of its own. Every library named
+here was loaded from Quicklisp's 2026-11-29 release and run on SBCL 2.6.11,
+ECL 21.2.1, ABCL 1.9.0 and CLISP 2.49.93, except where a row says otherwise.
+The checks around the three chosen ones are a few lines each. They were tried
+on the same four Lisps, and gave the right answer everywhere but for the gap
+on ABCL below.
+
+| Job | Chosen | Why | What the calls add |
+|---|---|---|---|
+| UTF-8 | babel | the only one that refused all of overlong forms, surrogates, truncated input and values above U+10FFFF with its own conditions on every Lisp | refuse a string that holds a surrogate, which babel would encode; on a Lisp with 16-bit characters, treat octets that need more as not being text |
+| Base64 | cl-base64 | refused every bad character on every Lisp, and has no dependencies | turn the URL alphabet into the standard one and back, add and trim the padding, forbid white space, and compare with the text encoded again, which catches stray bits |
+| JSON | shasht | limits on nesting and on length; quick on the extreme exponents tried; can return objects as lists that keep equal keys | refuse equal keys and text after the object, bind every shasht variable that changes its behaviour, and turn its errors into `malformed-token` |
+
+Not chosen:
+
+| Library | Licence | Why not |
+|---|---|---|
+| flexi-streams | BSD 2-clause | the same gap as babel on ABCL; a plain `type-error` for values above U+10FFFF on SBCL and ECL |
+| trivial-utf-8 | zlib | decoded surrogates, and a value above U+10FFFF on SBCL and ECL |
+| reckless-utf8 | BSD 2-clause | not run; it needs serapeum, a large dependency |
+| qbase64 | BSD 3-clause | doesn't load on ABCL; elsewhere it decoded text with invalid characters without an error |
+| s-base64, `base64` | LLGPL, Apache 2.0 | not run. The second can't be loaded beside cl-base64, since both claim the package name `BASE64` |
+| com.inuoe.jzon | MIT | the strictest parser tried, but some short numbers take it far too long to read for text that comes from strangers |
+| jsown | MIT | the same slow numbers, and it takes no limit on nesting |
+| yason, st-json, cl-json | BSD, BSD, MIT | no limit on nesting: 60,000 brackets exhausted the stack on SBCL, ECL and ABCL, and on CLISP for the two of them that were tried there. yason and cl-json also ignored text after the object |
+| json-streams | GPL 3 | its licence |
+
+**What stays wrong, and where:**
+
+- **Characters above U+FFFF, such as emoji, on ABCL.** Its characters have 16
+  bits, no UTF-8 library tried handles that right, and shasht misreads such a
+  character when it is escaped. So on ABCL a caveat or identifier given as a
+  string with one is refused with an error, never signed wrongly. A token from
+  elsewhere that contains one can still be read and its signature checked, in
+  the binary and v1 forms. That caveat has no text, so no check function sees
+  it, and only an exact predicate given as octets can meet it. JSON that has
+  such a character as plain text or as an escape is refused, and works in a
+  base64 field. A JSON string with the literal text `\ud83d` in it is refused
+  too. CMUCL also has 16-bit characters and should behave the same, but it
+  wasn't run.
+- **Long numbers in JSON.** shasht's time grows with the square of a number's
+  length. 60,000 digits took 0.3 seconds on SBCL, 0.5 on ABCL and 2.6 on ECL.
+  JSON text therefore has a lower limit, 16,384 characters, where the same
+  test took 0.05, 0.06 and 0.13 seconds.
+
+A fix or a report to any of these projects is a public post, so none is made
+without Colin's yes.
 
 ## Interface of the macaroon half
 
-One package, `cl-caveat`. Text arguments may be strings, encoded as UTF-8, or
-vectors of octets. Tokens are never changed in place: every operation returns
-a new one.
+Everything here is exported by `cl-caveat/macaroons` and again by `cl-caveat`.
+Text arguments may be strings, encoded as UTF-8, or vectors of octets. Tokens
+are never changed in place: every operation returns a new one.
 
-Shared by both formats (D6):
+Shared by both formats (D6), from `cl-caveat/generic-interface`:
 
 | Symbol | What it is |
 |---|---|
@@ -187,6 +260,7 @@ Shared by both formats (D6):
 | `(token-restrictions token)` | the restrictions, in order. For a macaroon, a list of `caveat` objects |
 | `(token-octets token &key format)` | the binary form: `:v2` by default, or `:v1` |
 | `(token-string token &key format)` | the text form: `:v2` in base64 by default, `:v1`, or `:v2-json` |
+| `limits` | the class above `macaroon-limits`, and later Biscuit's, with the limits on a token's and a field's size |
 
 Macaroons:
 
@@ -202,13 +276,14 @@ Macaroons:
 | `(make-verifier &key exact checks)` | `exact` is a list of predicates that hold. `checks` is a list of functions, each called with a predicate as a string and returning true if it holds |
 | `verifier` | class; it isn't changed after it is made, so threads can share one |
 | `(generate-root-key)` | 32 random octets |
-| `limits`, `(make-limits ...)`, `*default-limits*` | see "Limits on untrusted input" |
+| `macaroon-limits`, `(make-macaroon-limits ...)`, `*default-macaroon-limits*` | see "Limits on untrusted input" |
 
-Conditions, all under `capability-token-error`:
+Conditions, all under `capability-token-error`. All are shared, from
+`cl-caveat/conditions`, except the last two, which are the macaroon half's:
 
 | Condition | Signalled when |
 |---|---|
-| `malformed-token` | the input isn't a macaroon in the format it seems to be; carries the format and position |
+| `malformed-token` | the input isn't a macaroon in the format it seems to be; carries the format, and the position where it is known |
 | `unsupported-format` | a version or format this release doesn't read, such as the older v1 JSON |
 | `limit-exceeded` | the input passes a limit; carries which one, and its value |
 | `unwritable-token` | the chosen format can't hold the token, such as a v1 packet above 65,535 octets |
@@ -260,6 +335,7 @@ stack. Discharges left over are ignored, as libmacaroons does and Go doesn't.
 | Limit | Default | Why |
 |---|---|---|
 | `:token-octets` | 65,536 | checked before any decoding |
+| `:json-characters` | 16,384 | shasht takes quadratic time on a long number (see "Encodings") |
 | `:field-octets` | 32,767 | the longest string libmacaroons takes when minting |
 | `:caveats` | 1,000 | for each macaroon |
 | `:discharges` | 100 | for each call of `verify` |
@@ -274,17 +350,23 @@ The values are judgments, and each can be changed for one call. Besides them:
 - The readers refuse trailing octets, varints above 64 bits, fields out of
   order, a signature that isn't 32 octets, an encrypted key that isn't 72, and
   base64 with stray bits, stray characters or wrong padding.
-- The JSON reader knows only this format's shape, so nesting can't go deeper
-  than a caveat. It refuses equal keys, a field given both plain and in
-  base64, unknown keys, and lone surrogates. It takes `null` as an absent
-  field, as pymacaroons does.
+- shasht is given a nesting limit of three, which is a caveat's depth. What it
+  returns is then checked: equal keys, a field given both plain and in
+  base64, unknown keys and text after the object are refused. shasht itself
+  refuses lone surrogates. `null` counts as an absent field, as in
+  pymacaroons.
+- babel, cl-base64 and shasht can signal errors of many types, among them
+  arithmetic errors for a number out of range. The readers turn each of them
+  into `malformed-token`.
 
 ## Writing JSON that everyone reads
 
 A field is written as a plain string only if it is printable ASCII with no
 quotation mark or backslash, and in base64 otherwise. So the text never needs
-an escape, which libmacaroons' reader doesn't undo, and the output is the same
-on every Lisp.
+an escape, which libmacaroons' reader doesn't undo. shasht writes the object
+from a list, which keeps the order of the keys, with pretty printing off. The
+trial of it gave the same text on all four Lisps, in the shape of
+libmacaroons' own.
 
 ## Published vectors
 
@@ -317,13 +399,17 @@ macaroon-specific limit. Those tests are this library's own.
 
 ```text
 cl-caveat.asd  VERSION  CHANGELOG.md
-src/           package, conditions, limits
-               octets       UTF-8, base64, reading with checked bounds
+src/           packages     the main package, which reexports the halves
+src/core/      packages, conditions, limits
+               interface    the shared class and generic functions
+               text         calls to babel and cl-base64
+               octets       reading octets with checked bounds
+src/macaroons/ packages, limits, conditions
                crypto       HMAC chain, secretbox, random octets
-               protocol     the shared class and generic functions
                macaroon     classes, minting, caveats, binding
-               format-v1  format-v2  json  format-v2-json  read
+               format-v1  format-v2  format-v2-json  read
                verify
+src/biscuit/   from M3
 tests/         one file for each of the above, and hostile, vectors
 tests/data/    the published vectors, with their licences
 tests/tools/   coverage, deliberate breaks, documentation check, LispWorks
@@ -350,10 +436,12 @@ install scripts and a PowerShell script for LispWorks on Windows.
 ### F1.1 System, packages and conditions
 
 - Add `cl-caveat.asd` and `VERSION`, with Claude as `:author`, Colin as
-  `:maintainer`, the MIT licence, version 0.1.0 and the four Ironclad
-  subsystems (D4).
-- Define the package, the condition hierarchy, the shared class and the
+  `:maintainer`, the MIT licence, version 0.1.0, and the systems
+  `cl-caveat/core`, `cl-caveat/macaroons` and `cl-caveat` (D4).
+- Define the packages, the condition hierarchy, the shared classes and the
   generic functions (D6).
+- Test that `cl-caveat` exports every symbol its halves export and nothing
+  else, and that loading `cl-caveat/macaroons` loads nothing of Biscuit's.
 
 ### F1.2 Test harness and continuous integration
 
@@ -361,17 +449,19 @@ install scripts and a PowerShell script for LispWorks on Windows.
   failure, the sb-cover script and the deliberate-break script. All of them
   read CR LF and LF alike.
 - Add a GitHub Actions workflow on Linux for SBCL, CCL, ECL, ABCL, Clasp and
-  CMUCL (and CLISP, depending on D7), from their latest binary releases, with
-  only SBCL required to pass and every result visible.
-- Load Ironclad on CCL, Clasp and CMUCL there first, and report before going
-  on if it fails on any.
-- List each implementation, version and result in the README.
+  CMUCL, from their latest binary releases, with only SBCL required to pass
+  and every result visible.
+- Load Ironclad, babel, cl-base64 and shasht on CCL, Clasp and CMUCL there
+  first, and report before going on if one fails on any.
+- List each implementation, version and result in the README, and say why
+  CLISP isn't among them (D7).
 
 ### F1.3 Octets and text
 
-- UTF-8 both ways, strict, with 16-bit characters handled as surrogate pairs.
-- Base64: write the URL alphabet unpadded, and read both alphabets, padded or
-  not.
+- The calls to babel, with the checks listed under "Encodings", tested on
+  characters above U+FFFF, lone surrogates and invalid octets.
+- The calls to cl-base64: write the URL alphabet unpadded, and read both
+  alphabets, padded or not.
 - A reader of octets that checks every bound and counts against the limits.
 
 ### F1.4 Cryptography
@@ -393,7 +483,8 @@ install scripts and a PowerShell script for LispWorks on Windows.
 
 - Read and write v1 packets, and their base64 form.
 - Read and write the v2 binary form.
-- Read and write v2 JSON, taking the version as a number, a string or nothing.
+- Read and write v2 JSON with shasht and the checks listed under "Encodings",
+  taking the version as a number, a string or nothing.
 - Tell the formats apart in `read-macaroon`.
 
 ### F1.7 Verifier
@@ -436,6 +527,8 @@ Waits for M1 only.
 - A guide, a page on the formats, a reference for every exported symbol, and a
   security page: what a macaroon does and doesn't protect against, unsigned
   locations, root keys, side channels, and binding discharges.
+- Say which system to load for macaroons alone, that `cl-caveat` gains
+  Biscuit's dependencies at 0.2.0, and what ABCL can't do.
 - The examples in the documentation run as tests.
 
 ### F2.4 Release 0.1.0
@@ -451,7 +544,8 @@ Waits for protocol-beta 0.1.0.
 
 ### F3.1 Messages
 
-- Add the system `cl-caveat/biscuit` (D4).
+- Add the system and package `cl-caveat/biscuit`, and have `cl-caveat` load
+  and reexport it (D4).
 - Check protocol-beta against the pitch's list of what Biscuit needs.
 - Load Biscuit's `schema.proto` with protocol-beta.
 - Map its messages to this library's objects and back, keeping each signed
@@ -565,6 +659,7 @@ Waits for M3. cl-datalog 1.0.0 is released.
 
 - Confirm full branch coverage, or list each branch not reached with the
   reason.
-- Confirm that both libraries underneath have releases to depend on.
+- Confirm that both libraries underneath have releases to depend on, and are
+  in Quicklisp, since `cl-caveat` itself needs them from this release on.
 - A code review of the Biscuit half, and a run on LispWorks by Colin.
 - Set the version to 0.2.0. Colin merges, tags and releases.
