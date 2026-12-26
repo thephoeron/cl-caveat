@@ -34,7 +34,7 @@ A CL programmer today has neither. They can sign a JWT with the `jose` library, 
 
 A portable, pure Common Lisp library for both formats, sharing one idea of a caveat-bearing token and one verifier interface. No CFFI: Ironclad (in Quicklisp 2026-11-29 as ironclad-v0.61) supplies every cryptographic primitive needed (checked in this run, see "Portability approach").
 
-The Biscuit half stands on two other libraries: [cl-datalog](https://github.com/thephoeron/cl-datalog) for evaluation, and a native, portable Protocol Buffers library (not named yet) for the wire format. Macaroons need neither. "What it needs from the two libraries" says what each has to provide.
+The Biscuit half stands on two other libraries: [cl-datalog](https://github.com/thephoeron/cl-datalog) for evaluation, and [protocol-beta](https://github.com/thephoeron/protocol-beta), a native, portable Protocol Buffers library, for the wire format. Macaroons need neither. "What it needs from the two libraries" says what each has to provide.
 
 ### 1. Macaroons
 
@@ -101,7 +101,7 @@ What stays here: block ids and what `authority`, `previous` and a public key mea
 
 ### What this means for the order of work
 
-Macaroons use only Ironclad and the encodings, so they come first and wait for nothing. Biscuit's wire format and signatures wait for the Protocol Buffers library, and the authorizer waits for cl-datalog as well. As of 2026-12-26 neither exists as code: cl-datalog's repository has a system definition and an empty package, and the Protocol Buffers library is only being pitched. The gain is two libraries with uses of their own. The cost is that the first Biscuit token waits for both.
+Macaroons use only Ironclad and the encodings, so they come first and wait for nothing. Biscuit's wire format and signatures wait for the Protocol Buffers library, and the authorizer waits for cl-datalog as well. When this was approved, on the morning of 2026-12-26, neither existed as code. By 15:35 UTC the same day, cl-datalog 1.0.0 was merged, tagged and released, and protocol-beta 0.1.0 was written, on its pull request 2, and not yet merged. The gain is two libraries with uses of their own. The cost is that the first Biscuit token waits for both.
 
 ## Who benefits
 
@@ -179,7 +179,7 @@ Its own library. None of the seven existing libraries (cl-falsify, cl-residue, c
 ## Uncertainties
 
 - The macaroon formats, the discharge binding and the secretbox use were from memory when this was pitched. They were checked against libmacaroons after the approval; see "Sources checked after approval". No code has been run on them yet.
-- Neither library underneath exists yet, so whether each will provide what Biscuit needs isn't known. Their plans may divide the work differently from the lists above.
+- Both libraries underneath now have code (see "What this means for the order of work"), but neither has been checked here against the lists above, point by point. By their own accounts, cl-datalog's tests repeat ten of Biscuit's samples as programs, and protocol-beta returns all 41 sample tokens octet for octet. The build plan has the full check done before each Biscuit milestone starts.
 - Whether cl-datalog's evaluation can keep origins and count steps at a reasonable cost is untested.
 - The deployments named (Lightning Network nodes for macaroons, Clever Cloud for Biscuit) are from memory; Fly.io's use is supported only by its superfly/macaroon Go package turning up in a web search.
 - GitHub repository search failed (HTTP 502) on the day's run and again at the approval, so a repository already named cl-caveat, or a CL macaroon or Biscuit repository with no code-search hits, isn't ruled out.

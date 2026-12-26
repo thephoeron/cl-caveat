@@ -24,10 +24,11 @@ building the library later with Claude Code.
 
 - **Macaroons** need only [Ironclad](https://github.com/sharplispers/ironclad)
   and small encoding libraries.
-- **Biscuit** also needs a full Datalog library, planned as
-  [cl-datalog](https://github.com/thephoeron/cl-datalog), and a native,
-  portable Protocol Buffers library, which has no name yet. Neither has code
-  yet, so macaroons come first.
+- **Biscuit** also needs a full Datalog library,
+  [cl-datalog](https://github.com/thephoeron/cl-datalog), which has been
+  released as 1.0.0, and a native, portable Protocol Buffers library,
+  [protocol-beta](https://github.com/thephoeron/protocol-beta), whose 0.1.0 is
+  written and not yet released. Macaroons need neither, so they come first.
 
 ## About this library
 
