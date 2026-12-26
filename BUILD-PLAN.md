@@ -52,7 +52,8 @@ Each of these was checked at the source or by running code on 2026-12-26.
   other projects, listed under "Published vectors".
 - **The macaroon half can't run on all seven Lisps today.** Ironclad depends
   on bordeaux-threads, whose system definition stops with an error on a CLISP
-  built without threads, as Ubuntu's is. See D7.
+  built without threads, as Ubuntu's is. On Clasp, babel can't decode text
+  outside ASCII. See D7.
 - **Ironclad has no base64.** The pitch offered it as a choice for the text
   forms.
 - **babel and cl-base64 aren't enough as they come.** On ABCL, whose
@@ -83,7 +84,8 @@ Each of these was checked at the source or by running code on 2026-12-26.
 | Ironclad provides HMAC-SHA256, XSalsa20, Poly1305, a constant-time comparison and the operating system's random source | the pitch | Verified by running 0.61 (Quicklisp, 2026-11-29) on SBCL 2.6.11, ECL 21.2.1 and ABCL 1.9.0. Read, not run, for Windows and LispWorks |
 | Ironclad loads on the seven CI Lisps | the pitch | Disputed: not on CLISP. Verified on SBCL, ECL and ABCL. For CCL, Ironclad's own CI has a job. Unverified on Clasp and CMUCL |
 | Ironclad loads on LispWorks 8.1 | this plan | Unverified. Its README lists LispWorks 5.0 and 5.1 |
-| babel, cl-base64 and shasht load on LispWorks 8.1, CCL, Clasp and CMUCL | this plan | Unverified here. shasht's own CI covers CCL and Clasp, but neither LispWorks nor CMUCL |
+| babel, cl-base64 and shasht load on CCL, Clasp and CMUCL | this plan | Reported by the protocol-beta build, which uses the same three, and not repeated here. Loading isn't enough on Clasp (D7) |
+| babel, cl-base64 and shasht load on LispWorks 8.1 | this plan | Unverified |
 | The key derivation, caveat chain, secretbox and discharge binding are as the pitch says | the pitch | Verified against the published signatures below |
 | libmacaroons writes v2 JSON with the number 2 as its version, and its document says a string | the pitch | Verified by reading both. Go's library writes no version at all, so the reader takes a number, a string or nothing |
 | The published vectors may be kept in an MIT repository | this plan | Verified: BSD 3-clause (libmacaroons, go-macaroon), MIT (pymacaroons) and ISC (libsodium), each kept with its notice |
@@ -117,6 +119,10 @@ Settled by Colin on 2026-12-26:
   functions, and Biscuit adds methods to them later. The risk is that Biscuit
   shows an argument to be wrong. Any such change comes to Colin first.
 - **D7, CLISP** is left out of this repository's CI, and the README says why.
+  **Clasp** goes the same way, under Colin's standing rule for failures that a
+  dependency causes. The protocol-beta build found that babel on Clasp's
+  nightly 3.0.1-432 fails to decode any UTF-8 outside ASCII. That result
+  wasn't repeated here. Clasp can come back once babel works there.
 
 **D1, the name,** stays CL-CAVEAT. The repository and its approval already
 use it, and no clash has turned up, so it isn't asked again.
@@ -201,13 +207,13 @@ here was loaded from Quicklisp's 2026-11-29 release and run on SBCL 2.6.11,
 ECL 21.2.1, ABCL 1.9.0 and CLISP 2.49.93, except where a row says otherwise.
 The checks around the three chosen ones are a few lines each. They were tried
 on the same four Lisps, and gave the right answer everywhere but for the gap
-on ABCL below.
+on ABCL below. Trouble on other Lisps is under D7 and "Premises".
 
 | Job | Chosen | Why | What the calls add |
 |---|---|---|---|
-| UTF-8 | babel | the only one that refused all of overlong forms, surrogates, truncated input and values above U+10FFFF with its own conditions on every Lisp | refuse a string that holds a surrogate, which babel would encode; on a Lisp with 16-bit characters, treat octets that need more as not being text |
+| UTF-8 | babel | the only one that refused all of overlong forms, surrogates, truncated input and values above U+10FFFF with its own conditions on all four Lisps | refuse a string that holds a surrogate, which babel would encode; on a Lisp with 16-bit characters, treat octets that need more as not being text |
 | Base64 | cl-base64 | refused every bad character on every Lisp, and has no dependencies | turn the URL alphabet into the standard one and back, add and trim the padding, forbid white space, and compare with the text encoded again, which catches stray bits |
-| JSON | shasht | limits on nesting and on length; quick on the extreme exponents tried; can return objects as lists that keep equal keys | refuse equal keys and text after the object, bind every shasht variable that changes its behaviour, and turn its errors into `malformed-token` |
+| JSON | shasht | limits on nesting and on length; quick on the extreme exponents tried; can return objects as lists that keep equal keys | check every `\u` escape before shasht sees the text, refuse equal keys and text after the object, bind every shasht variable that changes its behaviour, and turn its errors into `malformed-token` |
 
 Not chosen:
 
@@ -223,6 +229,17 @@ Not chosen:
 | yason, st-json, cl-json | BSD, BSD, MIT | no limit on nesting: 60,000 brackets exhausted the stack on SBCL, ECL and ABCL, and on CLISP for the two of them that were tried there. yason and cl-json also ignored text after the object |
 | json-streams | GPL 3 | its licence |
 
+**Why the escapes are checked first.** shasht accepts a low surrogate alone on
+all four Lisps. A high one followed by the wrong escape becomes a wrong
+character on ABCL and CLISP. On all four it reads the escape's digits in other
+scripts, such as Arabic, as if they were ASCII. The check requires four ASCII
+hexadecimal digits, and surrogates only as a proper pair. On ABCL it refuses
+pairs too. It gave the right answer on the four Lisps for each of these, and
+for an escaped backslash before the letter u. shasht also loses the sign of -0.0,
+and reads digits in other scripts after a first ASCII one. Neither matters
+here: the only number in the format is the version, which must be the
+integer 2.
+
 **What stays wrong, and where:**
 
 - **Characters above U+FFFF, such as emoji, on ABCL.** Its characters have 16
@@ -233,9 +250,17 @@ Not chosen:
   the binary and v1 forms. That caveat has no text, so no check function sees
   it, and only an exact predicate given as octets can meet it. JSON that has
   such a character as plain text or as an escape is refused, and works in a
-  base64 field. A JSON string with the literal text `\ud83d` in it is refused
-  too. CMUCL also has 16-bit characters and should behave the same, but it
-  wasn't run.
+  base64 field. CMUCL also has 16-bit characters and should behave the same,
+  but it wasn't run.
+- **babel is slow on ABCL.** It took 1.3 seconds to encode 65,536 characters
+  and 2.3 to decode as many octets, and the time grows with the length. The
+  other three took at most 0.02 seconds. So a macaroon at the size limit costs
+  seconds there. The library decodes nothing until it is asked to: reading a
+  binary or v1 token decodes no text, exact predicates are compared as octets,
+  and a caveat is decoded once, when the first check function needs it, after
+  the signatures have been checked. JSON fields are encoded on reading, at
+  most 0.4 seconds' worth. `:verify-octets` bounds the total for one call of
+  `verify`. The documentation gives these figures.
 - **Long numbers in JSON.** shasht's time grows with the square of a number's
   length. 60,000 digits took 0.3 seconds on SBCL, 0.5 on ABCL and 2.6 on ECL.
   JSON text therefore has a lower limit, 16,384 characters, where the same
@@ -339,6 +364,7 @@ stack. Discharges left over are ignored, as libmacaroons does and Go doesn't.
 | `:field-octets` | 32,767 | the longest string libmacaroons takes when minting |
 | `:caveats` | 1,000 | for each macaroon |
 | `:discharges` | 100 | for each call of `verify` |
+| `:verify-octets` | 131,072 | for a macaroon and its discharges together, in one call of `verify`. Decoding that much took ABCL 4.4 seconds; without this limit, 100 discharges could take minutes |
 
 The values are judgments, and each can be changed for one call. Besides them:
 
@@ -352,9 +378,9 @@ The values are judgments, and each can be changed for one call. Besides them:
   base64 with stray bits, stray characters or wrong padding.
 - shasht is given a nesting limit of three, which is a caveat's depth. What it
   returns is then checked: equal keys, a field given both plain and in
-  base64, unknown keys and text after the object are refused. shasht itself
-  refuses lone surrogates. `null` counts as an absent field, as in
-  pymacaroons.
+  base64, unknown keys and text after the object are refused. Lone surrogates
+  are refused before that, since shasht lets some through (see "Encodings").
+  `null` counts as an absent field, as in pymacaroons.
 - babel, cl-base64 and shasht can signal errors of many types, among them
   arithmetic errors for a number out of range. The readers turn each of them
   into `malformed-token`.
@@ -448,13 +474,14 @@ install scripts and a PowerShell script for LispWorks on Windows.
 - Set up the test system on cl-falsify, a runner that exits non-zero on
   failure, the sb-cover script and the deliberate-break script. All of them
   read CR LF and LF alike.
-- Add a GitHub Actions workflow on Linux for SBCL, CCL, ECL, ABCL, Clasp and
-  CMUCL, from their latest binary releases, with only SBCL required to pass
-  and every result visible.
-- Load Ironclad, babel, cl-base64 and shasht on CCL, Clasp and CMUCL there
-  first, and report before going on if one fails on any.
+- Add a GitHub Actions workflow on Linux for SBCL, CCL, ECL, ABCL and CMUCL,
+  from their latest binary releases, with only SBCL required to pass and every
+  result visible.
+- Load Ironclad, babel, cl-base64 and shasht on CCL and CMUCL there first,
+  convert text outside ASCII both ways, and report before going on if anything
+  fails.
 - List each implementation, version and result in the README, and say why
-  CLISP isn't among them (D7).
+  CLISP and Clasp aren't among them (D7).
 
 ### F1.3 Octets and text
 
@@ -528,7 +555,8 @@ Waits for M1 only.
   security page: what a macaroon does and doesn't protect against, unsigned
   locations, root keys, side channels, and binding discharges.
 - Say which system to load for macaroons alone, that `cl-caveat` gains
-  Biscuit's dependencies at 0.2.0, and what ABCL can't do.
+  Biscuit's dependencies at 0.2.0, what ABCL can't do, and how slow text is
+  there.
 - The examples in the documentation run as tests.
 
 ### F2.4 Release 0.1.0

@@ -121,7 +121,7 @@ Macaroons use only Ironclad and three small encoding libraries, so they come fir
   - Biscuit: a 40-line protobuf reader decoded sample `test001_basic.bc` from the specification repository and verified both block signatures against the samples' root public key with Ironclad's Ed25519. In doing so the run found that the specification's text for signature payload v0 lists the parts as data, next key, algorithm, while the sealing section and the sample token use data, algorithm, next key; only the second order verifies. The library follows the tokens and the reference implementation, and the discrepancy could be reported upstream.
   - Ironclad v0.61 also generates secp256r1 and secp384r1 key pairs, and lists XSalsa20 and Poly1305.
 - Integer arithmetic is done in Lisp integers and checked against signed 64-bit bounds, so overflow is an error on every implementation, as Biscuit requires, rather than depending on fixnum size.
-- Tests on cl-falsify. CI on the seven Lisps of Colin's standard matrix (SBCL, CCL, ECL, ABCL, Clasp, CLISP, CMUCL), SBCL required. CLISP is left out, because it can't load Ironclad unless it was built with threads (D7 in the build plan). The Biscuit half runs only where both libraries under it run.
+- Tests on cl-falsify. CI on the seven Lisps of Colin's standard matrix (SBCL, CCL, ECL, ABCL, Clasp, CLISP, CMUCL), SBCL required. CLISP is left out, because it can't load Ironclad unless it was built with threads, and so is Clasp, where babel can't decode text outside ASCII (D7 in the build plan). The Biscuit half runs only where both libraries under it run.
 
 ## Assumptions (please correct any)
 
