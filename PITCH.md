@@ -42,7 +42,7 @@ The Biscuit half stands on two other libraries: [cl-datalog](https://github.com/
 - **Minting and adding caveats:** the root key is derived as HMAC-SHA256 keyed by "macaroons-key-generator" (padded to 32 bytes) over the secret, as libmacaroons does, and each caveat re-keys the chain.
 - **Third-party caveats and discharges:** the caveat root key is encrypted under the current signature with NaCl's secretbox (XSalsa20-Poly1305, built from Ironclad's two primitives); discharge macaroons are bound to the root macaroon's signature before sending, by a keyed hash of the two signatures, as libmacaroons does.
 - **Serialization:** the v1 text format (libmacaroons' base64 packets), the v2 binary format and the v2 JSON format, reading all three and writing v2 by default.
-- **Verifier:** exact-match caveats, general predicate functions, discharge lookup with a depth limit, and constant-time signature comparison.
+- **Verifier:** exact-match caveats, general predicate functions, each discharge used at most once, and constant-time signature comparison.
 
 ### 2. Biscuit tokens
 
@@ -67,6 +67,8 @@ The Biscuit half stands on two other libraries: [cl-datalog](https://github.com/
 - Revocation lists: the library gives each token's revocation identifiers; storing and distributing revoked ones is the service's job.
 
 ### Roadmap after v0.1
+
+Macaroons are now released first, so the build plan numbers the releases like this: 0.1.0 is macaroons, and what this pitch calls v0.1, v0.2 and v0.3 for Biscuit are 0.2.0, 0.3.0 and 0.4.0.
 
 - **v0.2:** Datalog v3.2 and v3.3 in full, third-party blocks, ECDSA, the text syntax; all 41 published samples passing.
 - **v0.3:** authorizer snapshots, a query API over the authorizer's world, and short recipes for Hunchentoot, Clack and Caveman (a token in a header or cookie, checked per request), with a cl-passkey sign-in that issues a Biscuit as the worked example.
@@ -112,20 +114,20 @@ Macaroons use only Ironclad and the encodings, so they come first and wait for n
 
 ## Portability approach
 
-- Pure Common Lisp: cl-datalog and the Protocol Buffers library for the Biscuit half only; Ironclad for HMAC-SHA256, Ed25519, ECDSA, XSalsa20, Poly1305 and the operating system's random source; cl-ppcre for Biscuit's regex operation; babel for UTF-8; cl-base64 or Ironclad's own base64 for the text forms.
+- Pure Common Lisp: cl-datalog and the Protocol Buffers library for the Biscuit half only; Ironclad for HMAC-SHA256, Ed25519, ECDSA, XSalsa20, Poly1305 and the operating system's random source; cl-ppcre for Biscuit's regex operation. UTF-8, base64 and JSON are small encoders of the library's own, if the maintainer agrees (D5 in the build plan). The pitch first named babel for UTF-8 and cl-base64 or Ironclad for base64, but babel gives wrong octets on ABCL above U+FFFF, cl-base64 refuses unpadded text, and Ironclad has no base64.
 - Keys, ephemeral key pairs and nonces come from the operating system's random source through Ironclad's `:os` PRNG. CL-ISAAC was considered, since it is Colin's own library, but token keys need operating-system entropy, so it isn't used for them.
 - **Feasibility, checked in this run (SBCL 2.6.11, Ironclad v0.61):**
   - Macaroons: a throwaway script reproduced the signature of the example macaroon that the pymacaroons README uses (from memory: secret "this is our super secret key; only we should know it", identifier "we used our secret key"), `e3d9e029…0552f`, and after the caveat "account = 3735928559", `1efe4763…82128`. Both match the values recalled from that README, which confirms the key derivation and the caveat chaining described above.
   - Biscuit: a 40-line protobuf reader decoded sample `test001_basic.bc` from the specification repository and verified both block signatures against the samples' root public key with Ironclad's Ed25519. In doing so the run found that the specification's text for signature payload v0 lists the parts as data, next key, algorithm, while the sealing section and the sample token use data, algorithm, next key; only the second order verifies. The library follows the tokens and the reference implementation, and the discrepancy could be reported upstream.
   - Ironclad v0.61 also generates secp256r1 and secp384r1 key pairs, and lists XSalsa20 and Poly1305.
 - Integer arithmetic is done in Lisp integers and checked against signed 64-bit bounds, so overflow is an error on every implementation, as Biscuit requires, rather than depending on fixnum size.
-- Tests on cl-falsify. CI on the seven Lisps of Colin's standard matrix (SBCL, CCL, ECL, ABCL, Clasp, CLISP, CMUCL), SBCL required. The Biscuit half runs only where both libraries under it run.
+- Tests on cl-falsify. CI on the seven Lisps of Colin's standard matrix (SBCL, CCL, ECL, ABCL, Clasp, CLISP, CMUCL), SBCL required. CLISP can't load Ironclad unless CLISP was built with threads, so it is likely to be left out (D7 in the build plan). The Biscuit half runs only where both libraries under it run.
 
 ## Assumptions (please correct any)
 
-- You want both formats in one library (still open, question 2). Macaroons alone are small; Biscuit is most of the job.
+- Both formats belong in one repository, as two systems (settled on 2026-12-26, question 2). Macaroons alone are small; Biscuit is most of the job.
 - A pure CL implementation over Ironclad, not a binding to biscuit-rust or libmacaroons through CFFI.
-- Passing the Biscuit specification's 41 published samples, and the test vectors of libmacaroons and pymacaroons, is the right definition of correct. For v0.1 that means 27 of the 41: samples 001 to 023, 025, 027, 028 and 039. The other 14 need third-party blocks, ECDSA or Datalog v3.3, which are v0.2.
+- Passing the Biscuit specification's 41 published samples, and the test vectors of libmacaroons and pymacaroons, is the right definition of correct. (For macaroons, libmacaroons' own test files turned out to cover only exact first-party caveats, so the build plan adds go-macaroon's and libsodium's vectors.) For Biscuit's first release that means 27 of the 41: samples 001 to 023, 025, 027, 028 and 039. The other 14 need third-party blocks, ECDSA or Datalog v3.3, which come in the release after it.
 - An s-expression syntax for Datalog is welcome as the primary way to write policies in Lisp, with the text syntax for exchange.
 
 ## Implementation plan
@@ -134,10 +136,10 @@ The implementation plan is in [BUILD-PLAN.md](BUILD-PLAN.md), as milestones, the
 
 ## Questions for you
 
-The approval on 2026-12-26 settled the third. The first two are still open, and the plan goes by the pitch's own proposals: the name CL-CAVEAT, and one library.
+The approval on 2026-12-26 settled the third, and the maintainer settled the second later that day. The name stays CL-CAVEAT, since the repository now has it and no clash was found. The build plan lists the decisions that are open now.
 
 1. (D1 in the build plan) **Name:** CL-CAVEAT, or something else? The check at approval found no clash. (The Rust crates are "biscuit-auth" and "macaroon", Python's are "pymacaroons" and "biscuit-python".)
-2. (D2 in the build plan) **One library or two:** both formats in one system with a shared protocol, or a small cl-macaroons and a larger cl-biscuit, so a user of one doesn't load the other's Datalog engine? The two libraries underneath make this matter more: with one system, a program that only reads macaroons would load a Datalog engine and a Protocol Buffers library it never uses. A middle way is one repository with two ASDF systems.
+2. (D2 in the build plan) **One library or two** (settled: one repository with two ASDF systems, and macaroons released first)**:** both formats in one system with a shared protocol, or a small cl-macaroons and a larger cl-biscuit, so a user of one doesn't load the other's Datalog engine? The two libraries underneath make this matter more: with one system, a program that only reads macaroons would load a Datalog engine and a Protocol Buffers library it never uses. A middle way is one repository with two ASDF systems.
 3. **Datalog** (settled): cl-datalog grows into a full library that this one uses, and a full Protocol Buffers library does the same for the wire format. The pitch had proposed an engine and a codec built only for Biscuit. (The survey found one other Datalog in CL, inconvergent/cl-grph, a graph query compiler that doesn't fit Biscuit's dialect.)
 
 ## Alternatives considered
@@ -178,10 +180,10 @@ Its own library. None of the seven existing libraries (cl-falsify, cl-residue, c
 
 ## Uncertainties
 
-- The macaroon formats, the discharge binding and the secretbox use were from memory when this was pitched. They were checked against libmacaroons after the approval; see "Sources checked after approval". No code has been run on them yet.
+- The macaroon formats, the discharge binding and the secretbox use were from memory when this was pitched. They were checked against libmacaroons after the approval; see "Sources checked after approval". Later that day a throwaway script matched the main published vectors, third-party caveats included, on SBCL, ECL and ABCL. The build plan's "Premises" has the details and what is still unverified.
 - Both libraries underneath now have code (see "What this means for the order of work"), but neither has been checked here against the lists above, point by point. By their own accounts, cl-datalog's tests repeat ten of Biscuit's samples as programs, and protocol-beta returns all 41 sample tokens octet for octet. The build plan has the full check done before each Biscuit milestone starts.
 - Whether cl-datalog's evaluation can keep origins and count steps at a reasonable cost is untested.
-- The deployments named (Lightning Network nodes for macaroons, Clever Cloud for Biscuit) are from memory; Fly.io's use is supported only by its superfly/macaroon Go package turning up in a web search.
+- The deployments named (Lightning Network nodes for macaroons, Clever Cloud for Biscuit) are from memory; Fly.io's use is supported by its superfly/macaroon Go package, whose code was read later: it has a MessagePack format of its own, which this library won't read.
 - GitHub repository search failed (HTTP 502) on the day's run and again at the approval, so a repository already named cl-caveat, or a CL macaroon or Biscuit repository with no code-search hits, isn't ruled out.
 - Biscuit's regex operation follows the Rust implementation's regex engine (from memory; the specification only says "regular expression"). cl-ppcre is Perl-compatible, and differences on unusual patterns are possible; the samples will show the common cases.
 - Only the Ed25519 path was checked against a sample token. ECDSA needs point decompression and DER parsing, which Ironclad may or may not do for compressed keys; that is checked in the v0.2 plan.
